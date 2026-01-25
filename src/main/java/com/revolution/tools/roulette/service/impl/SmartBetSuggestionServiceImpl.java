@@ -1,12 +1,15 @@
 package com.revolution.tools.roulette.service.impl;
 
 import com.revolution.tools.roulette.dto.BetItem;
+import com.revolution.tools.roulette.dto.response.CrowdAnalysisResponse;
 import com.revolution.tools.roulette.dto.response.MatchedRule;
 import com.revolution.tools.roulette.dto.response.PatternSuggestionResponse;
 import com.revolution.tools.roulette.dto.response.SmartBetSuggestion;
 import com.revolution.tools.roulette.entity.RouletteSession;
 import com.revolution.tools.roulette.enums.BetType;
+import com.revolution.tools.roulette.enums.CrowdSentiment;
 import com.revolution.tools.roulette.repository.RouletteSessionRepository;
+import com.revolution.tools.roulette.service.CrowdAnalysisService;
 import com.revolution.tools.roulette.service.CustomRuleService;
 import com.revolution.tools.roulette.service.DisciplineEnforcerService;
 import com.revolution.tools.roulette.service.PatternAnalyzerService;
@@ -37,6 +40,7 @@ public class SmartBetSuggestionServiceImpl implements SmartBetSuggestionService 
     private final PatternAnalyzerService patternAnalyzer;
     private final DisciplineEnforcerService disciplineEnforcer;
     private final CustomRuleService customRuleService;
+    private final CrowdAnalysisService crowdAnalysisService;
 
     @Override
     @Transactional(readOnly = true)
@@ -188,6 +192,55 @@ public class SmartBetSuggestionServiceImpl implements SmartBetSuggestionService 
         log.info("Generated {} bet items (bingo: {}, safety: {}) with confidence: {}",
                 betItems.size(), bingoNumbers.size(), safetyNumbers.size(), confidence);
 
+        // === CROWD ANALYSIS INTEGRATION ===
+        List<Integer> contrarianNumbers = new ArrayList<>();
+        String crowdSentiment = null;
+        List<String> highRollerWarnings = new ArrayList<>();
+        boolean crowdDataAvailable = false;
+
+        try {
+            if (crowdAnalysisService.hasSufficientData(sessionId)) {
+                crowdDataAvailable = true;
+                CrowdAnalysisResponse crowdAnalysis = crowdAnalysisService.analyzeCrowd(sessionId);
+
+                // Get contrarian numbers
+                contrarianNumbers = crowdAnalysis.getCrowdColdNumbers();
+                crowdSentiment = crowdAnalysis.getSentiment() != null ?
+                        crowdAnalysis.getSentiment().name() : null;
+
+                // Add to reasoning
+                if (!contrarianNumbers.isEmpty()) {
+                    reasoning.append(String.format("Contrarian numbers (crowd ignoring): %s. ",
+                            contrarianNumbers.stream().limit(5).toList()));
+                }
+
+                // High roller warnings
+                if (crowdAnalysis.getHighRollersActive() > 0) {
+                    highRollerWarnings.add(String.format("⚠️ %d high roller(s) active",
+                            crowdAnalysis.getHighRollersActive()));
+
+                    if (crowdAnalysis.getHighRollerPositions() != null) {
+                        for (CrowdAnalysisResponse.HighRollerPosition hr : crowdAnalysis.getHighRollerPositions()) {
+                            if (hr.getRecentWinningNumbers() != null && !hr.getRecentWinningNumbers().isEmpty()) {
+                                highRollerWarnings.add(String.format("High roller %s on numbers: %s",
+                                        hr.getPlayerId(), hr.getRecentWinningNumbers()));
+                            }
+                        }
+                    }
+                }
+
+                // Add crowd-based warning
+                if (crowdAnalysis.getSentiment() == CrowdSentiment.CONCENTRATED_NUMBERS) {
+                    warnings.add("💡 Crowd heavily concentrated - contrarian opportunity");
+                }
+
+                log.info("Crowd analysis integrated: sentiment={}, contrarian numbers={}",
+                        crowdSentiment, contrarianNumbers.size());
+            }
+        } catch (Exception e) {
+            log.warn("Could not integrate crowd analysis: {}", e.getMessage());
+        }
+
         return SmartBetSuggestion.builder()
                 .betItems(betItems)
                 .totalStake(totalStake)
@@ -199,6 +252,10 @@ public class SmartBetSuggestionServiceImpl implements SmartBetSuggestionService 
                 .warnings(warnings)
                 .hotSections(hotSections)
                 .matchedRules(matchedRules)
+                .contrarianNumbers(contrarianNumbers)
+                .crowdSentiment(crowdSentiment)
+                .highRollerWarnings(highRollerWarnings)
+                .crowdDataAvailable(crowdDataAvailable)
                 .build();
     }
 
