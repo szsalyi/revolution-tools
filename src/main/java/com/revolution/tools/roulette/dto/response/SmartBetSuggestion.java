@@ -86,4 +86,26 @@ public class SmartBetSuggestion {
      * Custom rules that were matched and contributed to suggestions.
      */
     private List<MatchedRule> matchedRules;
+
+    // === Crowd Analysis Integration ===
+
+    /**
+     * Contrarian numbers based on crowd analysis (numbers crowd is ignoring).
+     */
+    private List<Integer> contrarianNumbers;
+
+    /**
+     * Current crowd sentiment (CONCENTRATED, SCATTERED, etc.).
+     */
+    private String crowdSentiment;
+
+    /**
+     * High roller warnings if detected.
+     */
+    private List<String> highRollerWarnings;
+
+    /**
+     * Whether crowd data is sufficient for contrarian betting.
+     */
+    private Boolean crowdDataAvailable;
 }
