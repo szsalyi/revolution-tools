@@ -327,3 +327,251 @@ src/main/java/com/revolution/tools/roulette/
 4. **Crowd Simulation**: The backtest simulates crowd behavior by assuming players chase recent winners. Real crowd behavior may differ.
 
 5. **Risk Management**: The discipline features (stop-loss, take-profit) remain the most valuable part of this tool regardless of betting strategy.
+
+---
+
+## Phase 3: Data Collection Tools
+
+### Purpose
+
+Make it easy to collect, import, and export spin data for backtesting without manual entry.
+
+### Components Created
+
+#### DTOs
+- `ParseHistoryRequest` - Request to parse pasted text
+- `BulkImportRequest` - Request for bulk importing with optional player data
+- `ParsedHistoryResponse` - Parsed spins with quick statistics
+- `SessionExportResponse` - Exported session data
+
+#### Services
+- `DataCollectionService` - Parse, import, and export spin data
+
+#### Controller
+- `DataCollectionController` - REST endpoints for all data operations
+
+### API Endpoints
+
+#### Quick Paste (Easiest Way!)
+```bash
+# Just paste numbers from Evolution UI
+POST /api/roulette/data/paste
+Content-Type: text/plain
+
+17 32 4 21 0 15 19 4 2 25 34 6 27 13 36 11 30 8 23 10
+
+# Response includes:
+# - Parsed spins array
+# - Quick statistics (hot/cold numbers, color distribution)
+# - Backtest-ready JSON format
+```
+
+#### Parse with Options
+```bash
+POST /api/roulette/data/parse
+{
+  "historyText": "17, 32, 4, 21, 0, 15, 19, 4, 2",
+  "delimiter": "auto",
+  "reverseOrder": false,
+  "description": "Evening session 2024-01-15"
+}
+
+# Supported formats:
+# - Comma: "17, 32, 4, 21"
+# - Space: "17 32 4 21"
+# - Newline: "17\n32\n4\n21"
+# - Dash: "17-32-4-21"
+# - Mixed: "17, 32 4\n21-0 15"
+```
+
+#### One-Step Parse & Test
+```bash
+# Parse and immediately run backtest
+POST /api/roulette/data/parse-and-test?strategy=CONTRARIAN
+Content-Type: text/plain
+
+17 32 4 21 0 15 19 4 2 25 34 6 27 13 36 11 30 8 23 10 5 24 16 33 1 20 14 31
+
+# Returns backtest results directly!
+```
+
+#### One-Step Parse & Compare All
+```bash
+# Parse and compare all strategies at once!
+POST /api/roulette/data/parse-and-compare
+Content-Type: text/plain
+
+17 32 4 21 0 15 19 4 2 25 34 6 27 13 36 11 30 8 23 10 5 24 16 33 1 20 14 31
+
+# Returns strategy comparison with:
+# - All strategies ranked by ROI
+# - contrarianBeatsRandom: true/false
+# - Analysis summary
+```
+
+#### File Import
+```bash
+# Import from CSV file
+POST /api/roulette/data/import/csv
+Content-Type: multipart/form-data
+file: spins.csv
+
+# Import from JSON file
+POST /api/roulette/data/import/json
+Content-Type: multipart/form-data
+file: spins.json
+
+# Expected JSON format:
+# {"spins": [17, 32, 4, ...]} or just [17, 32, 4, ...]
+```
+
+#### Bulk Import with Players
+```bash
+POST /api/roulette/data/import/bulk
+{
+  "createSession": true,
+  "initialBankroll": 1000,
+  "spins": [
+    {
+      "number": 17,
+      "winners": [
+        {"playerName": "John_88", "amountWon": 350},
+        {"playerName": "Sarah_K", "amountWon": 175}
+      ]
+    },
+    {"number": 32},
+    {"number": 4, "winners": [{"playerName": "Mike_99", "amountWon": 280}]}
+  ]
+}
+
+# Creates session with spins AND player tracking data!
+```
+
+#### Export Session
+```bash
+# Full export with all details
+GET /api/roulette/data/export/{sessionId}?details=true&players=true
+
+# Just the spin numbers (for backtesting)
+GET /api/roulette/data/export/{sessionId}/spins
+
+# Download as CSV file
+GET /api/roulette/data/export/{sessionId}/csv
+```
+
+#### Quick Statistics
+```bash
+# Get stats without saving
+POST /api/roulette/data/stats
+Content-Type: text/plain
+
+17 32 4 21 0 15 19 4 2 25 34 6 27 13 36 11 30 8 23 10
+
+# Response:
+{
+  "topNumbers": {"17": 3, "4": 2, "32": 2, ...},
+  "missingNumbers": [3, 7, 9, 12, ...],
+  "colorDistribution": {"red": 12, "black": 7, "green": 1},
+  "longestRepeat": 2,
+  "hottestNumber": 17,
+  "coldestNumber": 25
+}
+```
+
+### Typical Workflow
+
+```bash
+# 1. Copy history from Evolution UI (Ctrl+C the history panel)
+
+# 2. Paste and test all strategies in one call:
+POST /api/roulette/data/parse-and-compare
+Content-Type: text/plain
+
+17 32 4 21 0 15 19 4 2 25 34 6 27 13 36 ...
+
+# 3. Check results:
+# - bestStrategy: which performed best
+# - contrarianBeatsRandom: does your theory work?
+# - analysis: summary text
+
+# 4. If you want to save for later:
+POST /api/roulette/data/import/bulk
+{
+  "createSession": true,
+  "spins": [{"number": 17}, {"number": 32}, ...]
+}
+
+# 5. Export anytime:
+GET /api/roulette/data/export/{sessionId}/spins
+```
+
+### Updated File Structure
+
+```
+src/main/java/com/revolution/tools/roulette/
+├── controller/
+│   ├── PlayerTrackingController.java  [Phase 1]
+│   ├── BacktestController.java        [Phase 2]
+│   └── DataCollectionController.java  [Phase 3]
+├── dto/
+│   ├── request/
+│   │   ├── RecordPlayerWinRequest.java
+│   │   ├── BatchRecordPlayerWinsRequest.java
+│   │   ├── BacktestRequest.java
+│   │   ├── ParseHistoryRequest.java      [Phase 3]
+│   │   └── BulkImportRequest.java        [Phase 3]
+│   └── response/
+│       ├── TrackedPlayerResponse.java
+│       ├── CrowdAnalysisResponse.java
+│       ├── ContrarianSuggestionResponse.java
+│       ├── BacktestResultResponse.java
+│       ├── StrategyComparisonResponse.java
+│       ├── ParsedHistoryResponse.java    [Phase 3]
+│       └── SessionExportResponse.java    [Phase 3]
+└── service/
+    ├── DataCollectionService.java        [Phase 3]
+    └── impl/
+        └── DataCollectionServiceImpl.java [Phase 3]
+```
+
+---
+
+## Complete API Summary
+
+### Data Collection (Phase 3)
+| Method | Endpoint | Description |
+|--------|----------|-------------|
+| POST | `/api/roulette/data/paste` | Quick paste numbers (text/plain) |
+| POST | `/api/roulette/data/parse` | Parse with options (JSON) |
+| POST | `/api/roulette/data/parse-and-test` | Parse + backtest one strategy |
+| POST | `/api/roulette/data/parse-and-compare` | Parse + compare all strategies |
+| POST | `/api/roulette/data/import/csv` | Import from CSV file |
+| POST | `/api/roulette/data/import/json` | Import from JSON file |
+| POST | `/api/roulette/data/import/bulk` | Bulk import with player data |
+| GET | `/api/roulette/data/export/{id}` | Export session as JSON |
+| GET | `/api/roulette/data/export/{id}/spins` | Export just spin numbers |
+| GET | `/api/roulette/data/export/{id}/csv` | Download as CSV |
+| POST | `/api/roulette/data/stats` | Get quick statistics |
+| POST | `/api/roulette/data/validate` | Validate spin numbers |
+
+### Backtest (Phase 2)
+| Method | Endpoint | Description |
+|--------|----------|-------------|
+| POST | `/api/roulette/backtest/run` | Run single strategy backtest |
+| POST | `/api/roulette/backtest/run-all` | Compare all strategies |
+| POST | `/api/roulette/backtest/quick` | Quick backtest with defaults |
+| GET | `/api/roulette/backtest/{id}` | Get backtest results |
+| GET | `/api/roulette/backtest/{id}/progression` | Get bankroll chart data |
+| GET | `/api/roulette/backtest/compare` | Compare historical results |
+| GET | `/api/roulette/backtest/strategy/{strategy}` | Get backtests by strategy |
+
+### Player Tracking (Phase 1)
+| Method | Endpoint | Description |
+|--------|----------|-------------|
+| POST | `/sessions/{id}/players/winner` | Record player win |
+| POST | `/sessions/{id}/players/winners/batch` | Record multiple winners |
+| GET | `/sessions/{id}/players` | List tracked players |
+| GET | `/sessions/{id}/players/high-rollers` | List high rollers |
+| GET | `/sessions/{id}/crowd-analysis` | Get crowd analysis |
+| GET | `/sessions/{id}/suggestions/contrarian` | Get contrarian suggestions |
+| POST | `/sessions/{id}/players/from-screenshot` | Extract winners via AI |
