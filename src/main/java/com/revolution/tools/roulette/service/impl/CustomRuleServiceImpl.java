@@ -1,5 +1,8 @@
 package com.revolution.tools.roulette.service.impl;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.revolution.tools.roulette.dto.response.MatchedRule;
 import com.revolution.tools.roulette.entity.CustomRule;
 import com.revolution.tools.roulette.entity.RouletteSpin;
@@ -33,6 +36,19 @@ public class CustomRuleServiceImpl implements CustomRuleService {
     private final CustomRuleRepository ruleRepository;
     private final RouletteSpinRepository spinRepository;
     private final PatternAnalyzerService patternAnalyzer;
+    private final ObjectMapper objectMapper;
+
+    /**
+     * Config key for TIME_BASED rules: number of spins before the rule triggers.
+     */
+    private static final String CONFIG_SPIN_THRESHOLD = "spinThreshold";
+    private static final int DEFAULT_SPIN_THRESHOLD = 50;
+
+    /**
+     * Config key for GAP_PATTERN rules: size of the gap window to inspect.
+     */
+    private static final String CONFIG_GAP_SIZE = "gapSize";
+    private static final int DEFAULT_GAP_SIZE = 20;
 
     @Override
     @Transactional(readOnly = true)
@@ -386,7 +402,7 @@ public class CustomRuleServiceImpl implements CustomRuleService {
         int totalSpins = recentSpins.size();
 
         // Parse config to get spin threshold (default 50)
-        int spinThreshold = 50; // TODO: Parse from configJson
+        int spinThreshold = getPositiveConfigInt(rule, CONFIG_SPIN_THRESHOLD, DEFAULT_SPIN_THRESHOLD);
 
         if (totalSpins >= spinThreshold) {
             List<Integer> suggestedNumbers = parseNumbers(rule.getSuggestedNumbers());
@@ -650,7 +666,7 @@ public class CustomRuleServiceImpl implements CustomRuleService {
      */
     private MatchedRule evaluateGapPatternRule(CustomRule rule, List<RouletteSpin> recentSpins) {
         // Parse gap size from config (default 20)
-        int gapSize = 20; // TODO: Parse from configJson
+        int gapSize = getPositiveConfigInt(rule, CONFIG_GAP_SIZE, DEFAULT_GAP_SIZE);
 
         if (recentSpins.size() < gapSize + 1) {
             return null;
@@ -875,6 +891,41 @@ public class CustomRuleServiceImpl implements CustomRuleService {
         } else {
             log.debug("Rule already exists: {}", name);
         }
+    }
+
+    /**
+     * Read a positive integer setting from a rule's configJson.
+     * Falls back to the default when the config is absent, unparseable,
+     * missing the key, or holds a value that isn't a positive integer.
+     */
+    private int getPositiveConfigInt(CustomRule rule, String key, int defaultValue) {
+        String configJson = rule.getConfigJson();
+        if (configJson == null || configJson.isBlank()) {
+            return defaultValue;
+        }
+
+        JsonNode value;
+        try {
+            value = objectMapper.readTree(configJson).get(key);
+        } catch (JsonProcessingException e) {
+            log.warn("Rule '{}' has invalid configJson - using default {} for '{}': {}",
+                    rule.getName(), defaultValue, key, e.getOriginalMessage());
+            return defaultValue;
+        }
+
+        if (value == null || value.isNull()) {
+            return defaultValue;
+        }
+
+        // MIN_VALUE marks "not convertible to a number", which fails the positive check below
+        int parsed = value.asInt(Integer.MIN_VALUE);
+        if (parsed <= 0) {
+            log.warn("Rule '{}' config '{}' must be a positive integer but was {} - using default {}",
+                    rule.getName(), key, value.asText(), defaultValue);
+            return defaultValue;
+        }
+
+        return parsed;
     }
 
     /**

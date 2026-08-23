@@ -64,6 +64,8 @@ public class CustomRule {
      * Configuration JSON for complex rules.
      * For ADJACENT: {"offset": [-2, 2]}
      * For SEQUENCE: {"lookback": 3, "pattern": [30, 3, 15]}
+     * For TIME_BASED: {"spinThreshold": 50} - spins before the rule triggers
+     * For GAP_PATTERN: {"gapSize": 20} - size of the gap window to inspect
      */
     @Column(columnDefinition = "TEXT")
     private String configJson;
